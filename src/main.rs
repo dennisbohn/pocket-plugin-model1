@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The plugin's work from a command line, for testing without Pocket Sync or pupdate:
 //!     model1-roms <SD card root> [replace]
-//! (the folder that has Assets/model1/common; "replace" answers the question about differing images with yes)
+//! (the folder that has Assets/segamodel1/common; "replace" answers the question about differing images with yes)
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
     let args: Vec<String> = std::env::args().collect();

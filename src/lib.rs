@@ -3,7 +3,7 @@
 //! GPL-3.0-or-later), adapted for the Model 1 core in November 2026.
 //!
 //! pocket-plugin (https://github.com/openfpga-library/pocket-plugin) for pupdate and Pocket Sync: builds the ROM
-//! images of the Sega Model 1 core (Chainy.Model1) from the user's own MAME ROM sets in Assets/model1/common on
+//! images of the Sega Model 1 core (Chainy.Model1) from the user's own MAME ROM sets in Assets/segamodel1/common on
 //! the SD card. The plugin holds no ROM data and no table of a game: what a game needs is in the descriptions
 //! (*.m1g) that come with the core. It makes no network requests (plugin.json allows no hosts).
 

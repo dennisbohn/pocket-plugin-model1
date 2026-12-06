@@ -16,8 +16,8 @@ Both apps fetch the latest release and keep the plugin up to date.
 ## Using it
 
 1. Install the core first. Its release puts a small description of every game (`<game>.m1g`) into
-   `Assets/model1/common/`; the plugin reads what each game needs from these files.
-2. Copy your MAME ZIPs to `Assets/model1/common/` on the SD card:
+   `Assets/segamodel1/common/`; the plugin reads what each game needs from these files.
+2. Copy your MAME ZIPs to `Assets/segamodel1/common/` on the SD card:
 
    | Game | MAME set | Also needed |
    |---|---|---|
@@ -36,7 +36,9 @@ How it works:
 - It never writes an incomplete file. If something is missing, it names the file, its CRC and the ZIP it normally
   comes in.
 - If a `<game>.bin` on the card differs from what your sets give, it asks before replacing it.
-- It writes nothing but `<game>.bin` files in `Assets/model1/common/`. Saves are not touched.
+- It writes nothing but `<game>.bin` files in `Assets/segamodel1/common/`, and a game's empty save files in
+  `Saves/segamodel1/common/` where there are none yet (the Pocket only saves into files that exist). Existing saves are
+  never touched.
 
 ## Command line
 
@@ -47,7 +49,7 @@ cargo build --release
 target/release/model1-roms <SD card root> [replace]
 ```
 
-`<SD card root>` is the folder that contains `Assets/model1/common`. With `replace`, differing files are replaced
+`<SD card root>` is the folder that contains `Assets/segamodel1/common`. With `replace`, differing files are replaced
 without asking.
 
 ## Building the plugin

@@ -3,14 +3,16 @@
 //! GPL-3.0-or-later), adapted for the Model 1 core in November 2026.
 //!
 //! What the plugin does and says, apart from the plugin API (so that it can be run from a command line too).
-//! The SD card is the folder `root` (the hosts mount it as "pocket"). Everything read or written is in
-//! root/Assets/model1/common, and only <game>.bin (and its ".bin.tmp") is ever written there.
+//! The SD card is the folder `root` (the hosts mount it as "pocket"). Everything read is in root/Assets/segamodel1/common,
+//! and only <game>.bin (and its ".bin.tmp") is ever written there; besides, a game's empty save files are made in
+//! root/Saves/segamodel1/common where they do not exist yet (an existing save is never touched).
 //! The messages are short lines: pupdate cuts a long one off at the window's edge.
 
 use crate::rom::{self, Built};
 use std::path::{Path, PathBuf};
 
-pub const COMMON: &str = "Assets/model1/common";
+pub const COMMON: &str = "Assets/segamodel1/common";
+pub const SAVES: &str = "Saves/segamodel1/common";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const REPLACE: &str = "Replace them";
 pub const KEEP: &str = "Keep the existing files";
@@ -46,6 +48,21 @@ fn write(title: &str, path: &Path, img: &[u8], out: &mut dyn FnMut(&str)) {
     match rom::write_image(path, img) {
         Ok(()) => out(&format!("{title}: {name} written ({} MB, CRC {:08x})", img.len() >> 20, rom::crc32(img))),
         Err(e) => out(&format!("{title}: FAILED to write {name}: {e}")),
+    }
+}
+
+/// the game's save files where there are none yet (the Pocket saves only into files it loaded)
+fn saves(root: &Path, desc: &rom::Desc, out: &mut dyn FnMut(&str)) {
+    let mut made = Vec::new();
+    for (name, size) in &desc.saves {
+        match rom::create_save(&root.join(SAVES).join(name), *size) {
+            Ok(true) => made.push(name.clone()),
+            Ok(false) => {}
+            Err(e) => out(&format!("{}: FAILED to make the empty save {name}: {e}", desc.title)),
+        }
+    }
+    if !made.is_empty() {
+        out(&format!("{}: empty save files made: {}", desc.title, made.join(", ")));
     }
 }
 
@@ -141,11 +158,15 @@ pub fn start(root: &Path, out: &mut dyn FnMut(&str)) -> (Option<Pending>, Reply)
                     }
                 }
             }
-            Ok(Built::Image(img)) => match rom::same_file(&path, &img) {
-                Some(true) => out(&format!("{}: {game}.bin is already there and right", desc.title)),
-                Some(false) => waiting.push((desc.title.clone(), path, img)),
-                None => write(&desc.title, &path, &img, out),
-            },
+            Ok(Built::Image(img)) => {
+                match rom::same_file(&path, &img) {
+                    Some(true) => out(&format!("{}: {game}.bin is already there and right", desc.title)),
+                    Some(false) => waiting.push((desc.title.clone(), path, img)),
+                    None => write(&desc.title, &path, &img, out),
+                }
+                // (whichever image is kept, the game can be played: it needs its save files)
+                saves(root, &desc, out);
+            }
         }
     }
     if incomplete {

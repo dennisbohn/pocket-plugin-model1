@@ -1,5 +1,5 @@
 {
   "name": "Sega Model 1 ROMs",
-  "description": "Builds the ROM images for the Sega Model 1 core (Chainy.Model1) from your own MAME ROM sets. Put the set zips in Assets/model1/common on the SD card and run the plugin. It contains no ROM data and uses no network.",
+  "description": "Builds the ROM images for the Sega Model 1 core (Chainy.Model1) from your own MAME ROM sets. Put the set zips in Assets/segamodel1/common on the SD card and run the plugin. It contains no ROM data and uses no network.",
   "allowed_hosts": []
 }

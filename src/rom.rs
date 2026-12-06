@@ -30,6 +30,9 @@ pub struct Desc {
     pub title: String,
     /// other CRCs that are taken as a file too (another dump of the same chip)
     pub alts: HashMap<u32, Vec<u32>>,
+    /// the game's save files (name, size): the Pocket writes a save back only into a file it loaded, so they must
+    /// exist before the game is first played (lines "savefile=<size> <name>" of the description)
+    pub saves: Vec<(String, usize)>,
 }
 
 fn word(b: &[u8], at: usize) -> Option<u32> {
@@ -60,6 +63,7 @@ pub fn read_desc(path: &Path) -> Result<Desc, String> {
     }
     let mut names = HashMap::new();
     let mut alts: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut saves = Vec::new();
     let mut title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let mark = b"\nM1GN\n";
     if let Some(p) = raw.windows(mark.len()).position(|w| w == mark) {
@@ -67,6 +71,16 @@ pub fn read_desc(path: &Path) -> Result<Desc, String> {
             if let Some(t) = line.strip_prefix("game=") {
                 if !t.is_empty() {
                     title = t.to_string();
+                }
+            } else if let Some(t) = line.strip_prefix("savefile=") {
+                // a plain file name (no folder) and at most 1 MB, or the line is ignored
+                if let Some((size, name)) = t.split_once(' ') {
+                    let ok = !name.is_empty() && !name.contains(['/', '\\', ':']) && !name.starts_with('.');
+                    if let (true, Ok(n)) = (ok, size.parse::<usize>()) {
+                        if n > 0 && n <= 1 << 20 {
+                            saves.push((name.to_string(), n));
+                        }
+                    }
                 }
             } else if line.starts_with("alt ") && line.len() == 21 {
                 if let (Ok(c), Ok(o)) = (u32::from_str_radix(&line[4..12], 16), u32::from_str_radix(&line[13..21], 16)) {
@@ -79,7 +93,7 @@ pub fn read_desc(path: &Path) -> Result<Desc, String> {
             }
         }
     }
-    Ok(Desc { entries, names, title, alts })
+    Ok(Desc { entries, names, title, alts, saves })
 }
 
 impl Desc {
@@ -245,6 +259,21 @@ pub fn same_file(path: &Path, data: &[u8]) -> Option<bool> {
 }
 
 /// the image into a ".tmp" beside its place, then renamed: the .bin is never half written
+/// An empty save (all FF, as an erased EEPROM and MAME's blank battery RAM), only where there is none: an existing
+/// file is never touched. Ok(true): made now.
+pub fn create_save(path: &Path, size: usize) -> Result<bool, String> {
+    if path.exists() {
+        return Ok(false);
+    }
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, vec![0xFFu8; size]).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 pub fn write_image(path: &Path, data: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("bin.tmp");
     std::fs::write(&tmp, data).map_err(|e| e.to_string())?;
