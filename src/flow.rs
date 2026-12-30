@@ -51,7 +51,16 @@ fn write(title: &str, path: &Path, img: &[u8], out: &mut dyn FnMut(&str)) {
     }
 }
 
-/// the game's save files where there are none yet (the Pocket saves only into files it loaded)
+/// an image of the older, larger form replaced by the packed one with the same contents
+fn shrink(title: &str, path: &Path, img: &[u8], out: &mut dyn FnMut(&str)) {
+    let name = path.file_name().unwrap().to_string_lossy();
+    match rom::write_image(path, img) {
+        Ok(()) => out(&format!("{title}: {name} made smaller ({} -> {} MB): loads faster", rom::SIZE >> 20, img.len() >> 20)),
+        Err(e) => out(&format!("{title}: FAILED to write {name}: {e}")),
+    }
+}
+
+/// the game's save files where there are none yet (core 1.0.0 saves only into files that exist)
 fn saves(root: &Path, desc: &rom::Desc, out: &mut dyn FnMut(&str)) {
     let mut made = Vec::new();
     for (name, size) in &desc.saves {
@@ -134,6 +143,11 @@ pub fn start(root: &Path, out: &mut dyn FnMut(&str)) -> (Option<Pending>, Reply)
         let path = dir.join(format!("{game}.bin"));
         match rom::build(&desc, &src) {
             Err(e) => out(&format!("{}: FAILED: {e}", desc.title)),
+            // (the ROM sets are gone from the card, but an image of the older form is there: it has all that is needed)
+            Ok(Built::Missing(_)) if desc.packed && rom::plain_file(&path).is_some() => {
+                shrink(&desc.title, &path, &rom::pack(&rom::plain_file(&path).unwrap()), out);
+                saves(root, &desc, out);
+            }
             Ok(Built::Missing(m)) => {
                 // a zip of which nothing was found is named as a whole, single files by name
                 incomplete = true;
@@ -158,8 +172,11 @@ pub fn start(root: &Path, out: &mut dyn FnMut(&str)) -> (Option<Pending>, Reply)
                     }
                 }
             }
-            Ok(Built::Image(img)) => {
+            Ok(Built::Image(plain)) => {
+                let older = desc.packed && rom::same_file(&path, &plain) == Some(true);
+                let img = if desc.packed { rom::pack(&plain) } else { plain };
                 match rom::same_file(&path, &img) {
+                    _ if older => shrink(&desc.title, &path, &img, out),
                     Some(true) => out(&format!("{}: {game}.bin is already there and right", desc.title)),
                     Some(false) => waiting.push((desc.title.clone(), path, img)),
                     None => write(&desc.title, &path, &img, out),

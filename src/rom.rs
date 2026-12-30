@@ -30,9 +30,11 @@ pub struct Desc {
     pub title: String,
     /// other CRCs that are taken as a file too (another dump of the same chip)
     pub alts: HashMap<u32, Vec<u32>>,
-    /// the game's save files (name, size): the Pocket writes a save back only into a file it loaded, so they must
-    /// exist before the game is first played (lines "savefile=<size> <name>" of the description)
+    /// the game's save files (name, size): core 1.0.0 saves only into files that exist, so they are made
+    /// before the game is first played (lines "savefile=<size> <name>" of the description)
     pub saves: Vec<(String, usize)>,
+    /// the core this description came with takes the packed form of an image (line "image=packed"; see `pack`)
+    pub packed: bool,
 }
 
 fn word(b: &[u8], at: usize) -> Option<u32> {
@@ -64,6 +66,7 @@ pub fn read_desc(path: &Path) -> Result<Desc, String> {
     let mut names = HashMap::new();
     let mut alts: HashMap<u32, Vec<u32>> = HashMap::new();
     let mut saves = Vec::new();
+    let mut packed = false;
     let mut title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let mark = b"\nM1GN\n";
     if let Some(p) = raw.windows(mark.len()).position(|w| w == mark) {
@@ -82,6 +85,8 @@ pub fn read_desc(path: &Path) -> Result<Desc, String> {
                         }
                     }
                 }
+            } else if line == "image=packed" {
+                packed = true;
             } else if line.starts_with("alt ") && line.len() == 21 {
                 if let (Ok(c), Ok(o)) = (u32::from_str_radix(&line[4..12], 16), u32::from_str_radix(&line[13..21], 16)) {
                     alts.entry(c).or_default().push(o);
@@ -93,7 +98,7 @@ pub fn read_desc(path: &Path) -> Result<Desc, String> {
             }
         }
     }
-    Ok(Desc { entries, names, title, alts, saves })
+    Ok(Desc { entries, names, title, alts, saves, packed })
 }
 
 impl Desc {
@@ -223,6 +228,53 @@ pub fn build(d: &Desc, src: &Sources) -> Result<Built, String> {
         spread(&mut img, e.dest, e.mode, &data).map_err(|_| "a file reaches beyond the image".to_string())?;
     }
     Ok(if missing.is_empty() { Built::Image(img) } else { Built::Missing(missing) })
+}
+
+const PAGE: usize = 0x1_0000;
+const P_SAVE: usize = 0x040; // pages of the memory: the backup RAM (the .sav's), which the core never takes from an image,
+const P_IO: usize = 0x140; // and the I/O board's (settings, rules), which it never fills
+
+/// The image without its filling, as the core's rtl/m1/m1_image.sv takes it (tools/build_roms.py, pack): a head page
+/// ("M1PK", version, number of pages that follow; from byte 1000h on 1,024 words: bits 9-0 of word k the memory page of
+/// the file's page k, bits 11-10 of word p what fills the memory's page p: 0 nothing, 1 zeros, 2 FF) and the pages that
+/// are not all 00 or all FF.
+pub fn pack(img: &[u8]) -> Vec<u8> {
+    let mut table = [0u32; 1024];
+    let mut out = vec![0u8; PAGE];
+    let mut n = 0;
+    for (p, data) in img.chunks(PAGE).enumerate() {
+        if p == P_SAVE {
+            continue;
+        }
+        let fill = match data[0] {
+            _ if p == P_IO => 0,
+            0x00 if data.iter().all(|b| *b == 0) => 1,
+            0xFF if data.iter().all(|b| *b == 0xFF) => 2,
+            _ => 0,
+        };
+        if fill != 0 {
+            table[p] |= fill << 10;
+        } else {
+            n += 1;
+            table[n] |= p as u32;
+            out.extend_from_slice(data);
+        }
+    }
+    out[..4].copy_from_slice(b"M1PK");
+    out[4..8].copy_from_slice(&1u32.to_le_bytes());
+    out[8..12].copy_from_slice(&(n as u32).to_le_bytes());
+    for (k, w) in table.iter().enumerate() {
+        out[0x1000 + 4 * k..0x1004 + 4 * k].copy_from_slice(&w.to_le_bytes());
+    }
+    out
+}
+
+/// the plain image that is there already, where there is one (told by its size, which no packed file has)
+pub fn plain_file(path: &Path) -> Option<Vec<u8>> {
+    if std::fs::metadata(path).ok()?.len() != SIZE as u64 {
+        return None;
+    }
+    std::fs::read(path).ok().filter(|d| d.len() == SIZE && &d[..4] != b"M1PK")
 }
 
 /// CRC-32 (the zips' own), for the message about a written image

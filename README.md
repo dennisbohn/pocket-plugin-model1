@@ -27,7 +27,10 @@ Both apps fetch the latest release and keep the plugin up to date.
    | Star Wars Arcade | `swa.zip` | `model1io.zip` |
    | Wing War | `wingwar.zip` | `model1io2.zip` |
 
-3. Run the plugin. It writes `<game>.bin` (44 MB) for every game whose files are all there.
+3. Run the plugin. It writes `<game>.bin` (21 to 28 MB; 44 MB with core 1.0.0) for every game whose files are all there.
+
+After an update of the core from 1.0.0, run the plugin once more: it makes the game files that are there already
+smaller, so that they load faster. The MAME ZIPs are not needed for this.
 
 How it works:
 
@@ -35,10 +38,12 @@ How it works:
   names do not matter.
 - It never writes an incomplete file. If something is missing, it names the file, its CRC and the ZIP it normally
   comes in.
-- If a `<game>.bin` on the card differs from what your sets give, it asks before replacing it.
+- If a `<game>.bin` on the card differs from what your sets give, it asks before replacing it. The same contents in
+  the older, larger form are replaced without asking.
+- Which form a game's file gets depends on the core on the card, so the plugin works with every version of it.
 - It writes nothing but `<game>.bin` files in `Assets/segamodel1/common/`, and a game's empty save files in
-  `Saves/segamodel1/common/` where there are none yet (the Pocket only saves into files that exist). Existing saves are
-  never touched.
+  `Saves/segamodel1/common/` where there are none yet (core 1.0.0 needs them to save; newer cores have them made).
+  Existing saves are never touched.
 
 ## Command line
 
